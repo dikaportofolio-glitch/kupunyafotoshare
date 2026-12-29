@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhotoShare Studio Pro — Auto Upload Kamera ke Google Drive</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- QRCode.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            studio: {
+              950: '#09090b',
+              900: '#121216',
+              800: '#1a1a20',
+              700: '#272730',
+              600: '#3f3f4a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', sans-serif;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #121216; }
+    ::-webkit-scrollbar-thumb { background: #3f3f4a; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #f59e0b; }
+
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .toast-enter { animation: slideInRight 0.25s ease-out forwards; }
+
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.25); }
+    }
+    .live-dot { animation: livePulse 1.6s infinite; }
+
+    .photo-card:hover .photo-overlay { opacity: 1; }
+    .checkerboard {
+      background-image: linear-gradient(45deg, #272730 25%, transparent 25%),
+                        linear-gradient(-45deg, #272730 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #272730 75%),
+                        linear-gradient(-45deg, transparent 75%, #272730 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-300">
+
+  <!-- ==================== 1. HEADER & MANAJEMEN ALBUM ==================== -->
+  <header class="sticky top-0 z-40 bg-studio-900/90 backdrop-blur-md border-b border-studio-700/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      
+      <!-- Brand & Input Nama Album Real-time -->
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+          <i data-lucide="camera" class="w-5 h-5 text-studio-950 stroke-[2.2]"></i>
+        </div>
+        <div class="flex flex-col min-w-0 flex-1 max-w-xs sm:max-w-sm">
+          <span class="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold leading-none mb-1">PhotoShare Studio Pro</span>
+          <div class="flex items-center gap-1.5 group">
+            <input
+              id="albumNameInput"
+              type="text"
+              value="Wedding Rina & Budi"
+              placeholder="Masukkan nama album..."
+              class="bg-transparent text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-1 focus:ring-amber-500 rounded px-1 -ml-1 w-full truncate transition"
+            />
+            <i data-lucide="pencil" class="w-3.5 h-3.5 text-zinc-500 group-hover:text-amber-400 transition shrink-0"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Indikator Status (Desktop) -->
+      <div class="hidden lg:flex items-center gap-2.5">
+        <div id="cloudStatusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-studio-800 border border-studio-700 text-xs font-medium text-zinc-300">
+          <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-amber-400 live-dot"></span>
+          <span id="cloudStatusText">Mode Demo Lokal</span>
+        </div>
+        <div id="usbStatusBadge" class="hidden items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/15 border border-blue-500/40 text-xs font-medium text-blue-300">
+          <span class="w-2 h-2 rounded-full bg-blue-400 live-dot"></span>
+          <span>Auto-Sync USB Aktif</span>
+        </div>
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-studio-800 border border-studio-700 text-xs font-medium text-zinc-200">
+          <i data-lucide="images" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span id="photoCountBadge">0 Foto</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="openGuideModalBtn"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-700 text-xs sm:text-sm font-medium text-zinc-200 transition active:scale-95"
+        >
+          <i data-lucide="book-open" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">Panduan Setup Online & Google Drive</span>
+          <span class="sm:hidden">Panduan</span>
+        </button>
+
+        <button
+          id="openShareModalBtn"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-studio-950 text-xs sm:text-sm font-bold shadow-lg shadow-amber-500/20 transition active:scale-95"
+        >
+          <i data-lucide="qr-code" class="w-4 h-4"></i>
+          <span>QR & Link</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Status Strip -->
+  <div class="lg:hidden bg-studio-900 border-b border-studio-800 px-4 py-2 flex items-center justify-between gap-2 text-xs">
+    <div class="flex items-center gap-2 text-zinc-300 truncate">
+      <span id="cloudStatusDotMobile" class="w-2 h-2 rounded-full bg-amber-400 live-dot shrink-0"></span>
+      <span id="cloudStatusTextMobile" class="truncate">Mode Demo Lokal</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="usbStatusMobile" class="hidden text-blue-400 font-semibold">• USB Aktif</span>
+      <span id="photoCountBadgeMobile" class="text-zinc-200 font-semibold">0 Foto</span>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN LAYOUT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- LEFT SIDEBAR (CONTROLS) -->
+    <aside class="lg:col-span-4 space-y-5">
+
+      <!-- 2. AUTO-UPLOAD & TETHERING KAMERA -->
+      <section class="bg-studio-900 border border-studio-700/80 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center">
+              <i data-lucide="usb" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-white">Auto-Upload Kamera</h2>
+              <p class="text-[11px] text-zinc-400">USB OTG / SD Card Watcher (tiap 2 dtk)</p>
+            </div>
+          </div>
+          <span id="watcherBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-studio-800 text-zinc-400 border border-studio-700">
+            STANDBY
+          </span>
+        </div>
+
+        <button
+          id="startWatcherBtn"
+          class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 transition active:scale-[0.98] mb-3"
+        >
+          <i data-lucide="folder-sync" class="w-4 h-4"></i>
+          <span>Hubungkan Folder / Kabel USB OTG (Auto-Upload)</span>
+        </button>
+
+        <div id="watcherInfoBox" class="hidden mb-3 p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-xs text-blue-300 flex items-center justify-between gap-2">
+          <div class="truncate flex items-center gap-1.5">
+            <i data-lucide="radio" class="w-3.5 h-3.5 animate-pulse shrink-0"></i>
+            <span class="truncate">Memantau: <strong id="watchedFolderName">DCIM</strong></span>
+          </div>
+          <button id="stopWatcherBtn" class="text-[11px] underline text-blue-200 hover:text-white shrink-0 font-semibold">Stop</button>
+        </div>
+
+        <!-- Toggle: Proses di RAM Saja -->
+        <label class="flex items-center justify-between p-3 rounded-xl bg-studio-800/70 border border-studio-700/70 cursor-pointer mb-3">
+          <div class="pr-3">
+            <span class="block text-xs font-semibold text-zinc-200">Proses di RAM Saja (Zero Internal Storage)</span>
+            <span class="block text-[10px] text-zinc-400">Olah via Canvas API tanpa menyimpan ke galeri internal HP.</span>
+          </div>
+          <div class="relative inline-flex items-center shrink-0">
+            <input type="checkbox" id="ramOnlyToggle" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-studio-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+          </div>
+        </label>
+
+        <!-- Drag & Drop Area -->
+        <div
+          id="dropZone"
+          class="border-2 border-dashed border-studio-700 hover:border-amber-500/60 bg-studio-950/60 rounded-xl p-4 text-center cursor-pointer transition mb-3"
+        >
+          <input type="file" id="manualFileInput" accept="image/*" multiple class="hidden" />
+          <i data-lucide="upload-cloud" class="w-7 h-7 text-zinc-500 mx-auto mb-1.5"></i>
+          <p class="text-xs font-medium text-zinc-300">Tarik foto ke sini atau <span class="text-amber-400 underline">pilih manual</span></p>
+          <p class="text-[10px] text-zinc-500 mt-0.5">Mendukung JPG, PNG, WebP (Multiple)</p>
+        </div>
+
+        <!-- Simulasi Jepret Kamera -->
+        <button
+          id="simulateShutterBtn"
+          class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-studio-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-amber-500/15 transition active:scale-[0.98]"
+        >
+          <i data-lucide="aperture" class="w-4 h-4"></i>
+          <span>Simulasi Jepret Kamera</span>
+        </button>
+      </section>
+
+      <!-- 3. WATERMARK PNG & TEKS OTOMATIS -->
+      <section class="bg-studio-900 border border-studio-700/80 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+              <i data-lucide="stamp" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-white">Watermark PNG & Teks</h2>
+              <p class="text-[11px] text-zinc-400">Diterapkan otomatis di RAM (Canvas API)</p>
+            </div>
+          </div>
+          <!-- Toggle Watermark -->
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="watermarkToggle" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-studio-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+          </label>
+        </div>
+
+        <div id="watermarkControls" class="space-y-4 transition-opacity">
+          <!-- Mode Watermark Tabs -->
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-studio-950 rounded-xl border border-studio-800">
+            <button type="button" id="wmModeTextBtn" class="py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-amber-500 text-studio-950">
+              Teks
+            </button>
+            <button type="button" id="wmModePngBtn" class="py-1.5 px-2 rounded-lg text-xs font-semibold transition text-zinc-400 hover:text-white">
+              Logo PNG Transparan
+            </button>
+          </div>
+
+          <!-- Input Teks Watermark -->
+          <div id="wmTextInputGroup">
+            <label for="watermarkText" class="block text-[11px] font-medium text-zinc-400 mb-1">Teks Watermark</label>
+            <input
+              type="text"
+              id="watermarkText"
+              value="© Studio Foto Jogja"
+              class="w-full px-3 py-2 rounded-xl bg-studio-950 border border-studio-700 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500 transition"
+            />
+          </div>
+
+          <!-- Input Logo PNG Watermark -->
+          <div id="wmPngInputGroup" class="hidden space-y-2.5">
+            <input type="file" id="wmPngFileInput" accept="image/png,image/webp" class="hidden" />
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                id="uploadWmPngBtn"
+                class="flex-1 py-2 px-3 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-700 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition"
+              >
+                <i data-lucide="image-plus" class="w-4 h-4 text-amber-400"></i>
+                <span>Upload Logo PNG</span>
+              </button>
+              <button
+                type="button"
+                id="removeWmPngBtn"
+                class="hidden py-2 px-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-xs font-medium transition"
+                title="Hapus Logo PNG"
+              >
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <!-- Preview Logo yang diunggah -->
+            <div id="wmPngPreviewBox" class="hidden p-2 rounded-xl checkerboard border border-studio-700 flex items-center justify-between gap-3">
+              <img id="wmPngPreviewImg" src="" alt="Logo PNG" class="h-10 max-w-[140px] object-contain" />
+              <span id="wmPngFileName" class="text-[10px] text-zinc-300 bg-studio-900/90 px-2 py-1 rounded truncate">logo.png</span>
+            </div>
+          </div>
+
+          <!-- Posisi Watermark (5 Posisi) -->
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">Posisi Watermark</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-pos="top-left" class="wm-pos-btn py-1.5 px-2 rounded-lg text-[10px] font-medium border border-studio-700 bg-studio-800 text-zinc-300 hover:border-amber-500 transition">Kiri Atas</button>
+              <button type="button" data-pos="center" class="wm-pos-btn py-1.5 px-2 rounded-lg text-[10px] font-medium border border-studio-700 bg-studio-800 text-zinc-300 hover:border-amber-500 transition">Tengah</button>
+              <button type="button" data-pos="top-right" class="wm-pos-btn py-1.5 px-2 rounded-lg text-[10px] font-medium border border-studio-700 bg-studio-800 text-zinc-300 hover:border-amber-500 transition">Kanan Atas</button>
+              <button type="button" data-pos="bottom-left" class="wm-pos-btn col-span-1 py-1.5 px-2 rounded-lg text-[10px] font-medium border border-studio-700 bg-studio-800 text-zinc-300 hover:border-amber-500 transition">Kiri Bawah</button>
+              <button type="button" data-pos="bottom-right" class="wm-pos-btn active col-span-2 py-1.5 px-2 rounded-lg text-[10px] font-semibold border border-amber-500 bg-amber-500/20 text-amber-300 transition">Kanan Bawah</button>
+            </div>
+          </div>
+
+          <!-- Slider Opacity & Ukuran -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                <span>Opacity</span>
+                <span id="wmOpacityVal" class="text-zinc-200 font-semibold">80%</span>
+              </div>
+              <input type="range" id="wmOpacity" min="10" max="100" value="80" class="w-full accent-amber-500 cursor-pointer" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+                <span>Skala Lebar</span>
+                <span id="wmScaleVal" class="text-zinc-200 font-semibold">25%</span>
+              </div>
+              <input type="range" id="wmScale" min="10" max="60" value="25" class="w-full accent-amber-500 cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Live Preview Kanvas Contoh -->
+          <div>
+            <span class="block text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5">Live Preview Watermark</span>
+            <canvas id="wmLivePreviewCanvas" width="480" height="270" class="w-full h-auto rounded-xl border border-studio-700 bg-studio-950 block"></canvas>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- 4. RIGHT GALLERY AREA -->
+    <section class="lg:col-span-8 flex flex-col">
+
+      <!-- Toolbar Aksi Massal -->
+      <div class="bg-studio-900 border border-studio-700/80 rounded-2xl p-3.5 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+        <div class="flex items-center gap-2.5">
+          <button
+            id="selectAllBtn"
+            class="px-3 py-1.5 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-700 text-xs font-semibold text-zinc-200 transition flex items-center gap-1.5"
+          >
+            <i data-lucide="check-square" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span id="selectAllLabel">Pilih Semua</span>
+          </button>
+          <span id="selectedCountText" class="text-xs text-zinc-400 font-medium">0 terpilih</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="downloadSelectedBtn"
+            disabled
+            class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+          >
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Download Terpilih</span>
+          </button>
+
+          <button
+            id="deleteSelectedBtn"
+            disabled
+            class="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+          >
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Hapus Terpilih</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Grid Foto Responsif -->
+      <div id="galleryGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3.5"></div>
+
+      <!-- Empty State -->
+      <div id="emptyGalleryState" class="hidden flex-1 min-h-[340px] rounded-2xl border-2 border-dashed border-studio-700/80 bg-studio-900/40 flex flex-col items-center justify-center p-8 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-studio-800 flex items-center justify-center mb-4 text-zinc-500">
+          <i data-lucide="images" class="w-8 h-8"></i>
+        </div>
+        <h3 class="text-base font-bold text-zinc-200 mb-1">Belum ada foto di album ini</h3>
+        <p class="text-xs text-zinc-400 max-w-sm leading-relaxed">
+          Hubungkan kamera melalui <strong>Kabel USB OTG</strong>, tarik file foto ke panel kiri, atau klik <strong>Simulasi Jepret Kamera</strong> untuk menguji auto-upload & watermark.
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL: LIGHTBOX (NEXT/PREV) ==================== -->
+  <div id="lightboxModal" class="fixed inset-0 z-50 hidden bg-black/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <button id="closeLightboxBtn" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-studio-800/90 hover:bg-studio-700 text-white flex items-center justify-center transition z-20">
+      <i data-lucide="x" class="w-5 h-5"></i>
+    </button>
+
+    <!-- Prev / Next Buttons -->
+    <button id="lightboxPrevBtn" class="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-studio-800/80 hover:bg-amber-500 hover:text-studio-950 text-white flex items-center justify-center transition z-20">
+      <i data-lucide="chevron-left" class="w-6 h-6"></i>
+    </button>
+    <button id="lightboxNextBtn" class="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-studio-800/80 hover:bg-amber-500 hover:text-studio-950 text-white flex items-center justify-center transition z-20">
+      <i data-lucide="chevron-right" class="w-6 h-6"></i>
+    </button>
+
+    <div class="max-w-5xl w-full flex flex-col items-center gap-4">
+      <div class="relative w-full max-h-[75vh] flex items-center justify-center overflow-hidden rounded-2xl bg-studio-950 border border-studio-800">
+        <img id="lightboxImg" src="" alt="Preview Foto" class="max-w-full max-h-[75vh] object-contain" />
+      </div>
+
+      <div class="w-full flex flex-wrap items-center justify-between gap-3 bg-studio-900/95 border border-studio-700 rounded-2xl px-5 py-3">
+        <div>
+          <h4 id="lightboxTitle" class="text-sm font-bold text-white">IMG_001.JPG</h4>
+          <p id="lightboxMeta" class="text-xs text-zinc-400">Diunggah barusan</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="lightboxDeleteBtn" class="px-3.5 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 text-xs font-semibold transition flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Hapus</span>
+          </button>
+          <button id="lightboxDownloadBtn" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-studio-950 text-xs font-bold transition flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Download</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 5. MODAL: QR CODE & LINK BERBAGI ==================== -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-900 border border-studio-700 rounded-3xl max-w-md w-full p-6 shadow-2xl relative">
+      <button id="closeShareModalBtn" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-studio-800 hover:bg-studio-700 text-zinc-300 flex items-center justify-center transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <div class="text-center mb-5">
+        <div class="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center mx-auto mb-2.5">
+          <i data-lucide="qr-code" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-lg font-bold text-white">Bagikan Album Live</h3>
+        <p id="shareAlbumTitle" class="text-xs text-amber-400 font-semibold mt-0.5">Wedding Rina & Budi</p>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl mx-auto w-fit mb-5 shadow-inner flex items-center justify-center">
+        <div id="qrcodeContainer"></div>
+      </div>
+
+      <div class="mb-4">
+        <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">Link Berbagi (Folder Google Drive / Album Web)</label>
+        <div class="flex items-center gap-2">
+          <input
+            id="shareLinkInput"
+            type="text"
+            readonly
+            class="flex-1 px-3 py-2 rounded-xl bg-studio-950 border border-studio-700 text-xs text-zinc-200 focus:outline-none"
+          />
+          <button
+            id="copyLinkBtn"
+            class="px-3.5 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-600 text-xs font-semibold text-white transition shrink-0 flex items-center gap-1.5"
+          >
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Salin Link</span>
+          </button>
+        </div>
+      </div>
+
+      <button
+        id="downloadQrBtn"
+        class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-studio-950 text-sm font-bold flex items-center justify-center gap-2 transition shadow-lg shadow-amber-500/20"
+      >
+        <i data-lucide="download" class="w-4 h-4"></i>
+        <span>Download QR Code (PNG)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 6 & 7. MODAL: PANDUAN & PENGATURAN GOOGLE DRIVE ==================== -->
+  <div id="guideModal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-900 border border-studio-700 rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+      <button id="closeGuideModalBtn" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-studio-800 hover:bg-studio-700 text-zinc-300 flex items-center justify-center transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <div class="flex items-center gap-3 mb-4 shrink-0">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+          <i data-lucide="cloud" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Panduan Setup Online & Google Drive (Gratis)</h3>
+          <p class="text-xs text-zinc-400">Hubungkan ke Google Drive & hosting gratis agar bisa diakses banyak orang.</p>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 bg-studio-950 rounded-xl border border-studio-800 mb-4 shrink-0">
+        <button id="tabConfigBtn" class="py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition">Pengaturan Cloud</button>
+        <button id="tabStepsBtn" class="py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition">Panduan 5 Langkah + Kode GAS</button>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="overflow-y-auto pr-1 space-y-4 flex-1">
+
+        <!-- TAB 1: CONFIG -->
+        <div id="tabConfigContent" class="space-y-4">
+          <div>
+            <label for="gasUrlInput" class="block text-xs font-semibold text-zinc-200 mb-1.5">URL Web App Google Apps Script</label>
+            <input
+              id="gasUrlInput"
+              type="url"
+              placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-studio-700 text-xs text-white focus:outline-none focus:border-emerald-500 transition"
+            />
+          </div>
+          <div>
+            <label for="driveFolderIdInput" class="block text-xs font-semibold text-zinc-200 mb-1.5">ID Folder Google Drive</label>
+            <input
+              id="driveFolderIdInput"
+              type="text"
+              placeholder="Contoh: 1A2B3C4D5E6F7G8H9I0J..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-studio-700 text-xs text-white focus:outline-none focus:border-emerald-500 transition"
+            />
+            <p class="text-[11px] text-zinc-500 mt-1.5">Jika kosong, aplikasi berjalan mulus dalam <strong>Mode Demo Lokal</strong> (simulasi RAM/IndexedDB).</p>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button id="saveCloudConfigBtn" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg shadow-emerald-600/20 transition">
+              Simpan Konfigurasi Cloud
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2: 5 LANGKAH + KODE APPS SCRIPT -->
+        <div id="tabStepsContent" class="hidden space-y-4 text-xs text-zinc-300 leading-relaxed">
+          <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 space-y-1">
+            <h4 class="font-bold text-amber-400">Langkah 1: Buat Folder Google Drive & Atur Akses Publik</h4>
+            <p class="text-zinc-400">Buka Google Drive → Buat folder baru (misal: <em>Wedding_Rina_Budi</em>) → Klik kanan <strong>Bagikan</strong> → Ubah akses menjadi <strong>Siapa saja yang memiliki link (Pelihat)</strong>. Salin <strong>ID Folder</strong> dari bagian akhir URL browser Anda.</p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-amber-400">Langkah 2: Pasang Kode Google Apps Script & Deploy</h4>
+              <button id="copyGasCodeBtn" class="px-2.5 py-1 rounded-lg bg-studio-800 hover:bg-studio-700 border border-studio-600 text-[11px] font-semibold text-white flex items-center gap-1 transition">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                <span>Salin Kode Apps Script</span>
+              </button>
+            </div>
+            <p class="text-zinc-400">Buka <span class="text-white underline">script.google.com</span> → Klik <strong>Project Baru</strong> → Hapus kode lama → Paste kode berikut lalu klik <strong>Deploy → New Deployment → Web App</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</p>
+            <pre id="gasCodeSnippet" class="p-3 rounded-xl bg-black/70 border border-studio-700 text-[10px] text-emerald-300 overflow-x-auto font-mono leading-relaxed">function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var folderId = data.folderId || "GANTI_DENGAN_ID_FOLDER_ANDA";
+    var folder = DriveApp.getFolderById(folderId);
+    var contentType = data.mimeType || "image/jpeg";
+    var bytes = Utilities.base64Decode(data.image);
+    var blob = Utilities.newBlob(bytes, contentType, data.filename);
+    var file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "success",
+      id: file.getId(),
+      url: "https://drive.google.com/uc?export=view&id=" + file.getId()
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "error",
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doGet(e) {
+  var folderId = (e.parameter && e.parameter.folderId) ? e.parameter.folderId : "GANTI_DENGAN_ID_FOLDER_ANDA";
+  var folder = DriveApp.getFolderById(folderId);
+  var files = folder.getFiles();
+  var list = [];
+  while (files.hasNext()) {
+    var f = files.next();
+    list.push({ id: f.getId(), name: f.getName(), url: f.getUrl() });
+  }
+  return ContentService.createTextOutput(JSON.stringify({ status: "success", files: list }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 space-y-1">
+            <h4 class="font-bold text-amber-400">Langkah 3: Hubungkan URL Web App ke PhotoShare Studio Pro</h4>
+            <p class="text-zinc-400">Salin URL Web App berakhiran <code>/exec</code> dari hasil deploy, kembali ke tab <strong>Pengaturan Cloud</strong> di atas, tempel URL & ID Folder lalu klik <strong>Simpan Konfigurasi Cloud</strong>.</p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 space-y-1">
+            <h4 class="font-bold text-amber-400">Langkah 4: Hosting Web Gratis & Online</h4>
+            <p class="text-zinc-400">Simpan file ini sebagai <code>index.html</code>, lalu unggah gratis ke <strong>GitHub Pages</strong>, <strong>Netlify Drop</strong> (drag & drop file langsung online), atau <strong>Vercel</strong> agar dapat dibuka & diunduh banyak tamu sekaligus.</p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 space-y-1">
+            <h4 class="font-bold text-amber-400">Langkah 5: Hubungkan Kamera ke HP via Kabel USB OTG / MTP</h4>
+            <p class="text-zinc-400">Colokkan kamera (atau card reader) ke HP Android/Laptop menggunakan kabel <strong>USB OTG</strong>. Atur mode USB kamera ke <em>MTP / Mass Storage</em>. Klik tombol <strong>Hubungkan Folder / Kabel USB OTG</strong> di aplikasi ini lalu pilih folder <code>DCIM</code>. Setiap foto baru otomatis diproses di RAM, diberi watermark, dan langsung diunggah ke Google Drive!</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: KONFIRMASI HAPUS ==================== -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-900 border border-studio-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+      <h4 class="text-base font-bold text-white mb-1.5">Konfirmasi Hapus</h4>
+      <p id="confirmMessage" class="text-xs text-zinc-400 mb-5">Apakah Anda yakin ingin menghapus foto ini?</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancelConfirmBtn" class="px-3.5 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs font-medium text-zinc-200 transition">Batal</button>
+        <button id="proceedConfirmBtn" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold text-white transition">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // Initialize Lucide icons
+    function refreshIcons() {
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---------- STATE ----------
+    const state = {
+      albumName: localStorage.getItem('ps_albumName') || 'Wedding Rina & Budi',
+      gasUrl: localStorage.getItem('ps_gasUrl') || '',
+      driveFolderId: localStorage.getItem('ps_driveFolderId') || '',
+      photos: [], // { id, name, rawDataUrl, watermarkedDataUrl, timestamp, selected }
+      watermark: {
+        enabled: true,
+        mode: 'text', // 'text' | 'png'
+        text: '© Studio Foto Jogja',
+        pngDataUrl: null,
+        pngFileName: '',
+        position: 'bottom-right', // top-left, top-right, center, bottom-left, bottom-right
+        opacity: 0.8,
+        scale: 25 // 10 - 60 (% of photo width)
+      },
+      ramOnly: true,
+      watcherActive: false,
+      watcherTimer: null,
+      seenFiles: new Set(),
+      directoryHandle: null,
+      activeLightboxId: null,
+      pendingConfirmAction: null
+    };
+
+    const sampleThemes = [
+      { title: 'Akad_Nikah', bg1: '#1e1b4b', bg2: '#312e81', label: 'Momen Akad Nikah' },
+      { title: 'Pelaminan', bg1: '#451a03', bg2: '#78350f', label: 'Foto Pelaminan' },
+      { title: 'Resepsi_Tamu', bg1: '#064e3b', bg2: '#065f46', label: 'Sesi Foto Tamu' },
+      { title: 'Outdoor_Portrait', bg1: '#3b0764', bg2: '#581c87', label: 'Potret Outdoor' },
+      { title: 'Cincin_Wedding', bg1: '#18181b', bg2: '#3f3f46', label: 'Detail Cincin' }
+    ];
+
+    // ---------- DOM ELEMENTS ----------
+    const el = {
+      albumNameInput: document.getElementById('albumNameInput'),
+      cloudStatusDot: document.getElementById('cloudStatusDot'),
+      cloudStatusText: document.getElementById('cloudStatusText'),
+      cloudStatusDotMobile: document.getElementById('cloudStatusDotMobile'),
+      cloudStatusTextMobile: document.getElementById('cloudStatusTextMobile'),
+      usbStatusBadge: document.getElementById('usbStatusBadge'),
+      usbStatusMobile: document.getElementById('usbStatusMobile'),
+      photoCountBadge: document.getElementById('photoCountBadge'),
+      photoCountBadgeMobile: document.getElementById('photoCountBadgeMobile'),
+
+      // Auto upload
+      startWatcherBtn: document.getElementById('startWatcherBtn'),
+      stopWatcherBtn: document.getElementById('stopWatcherBtn'),
+      watcherBadge: document.getElementById('watcherBadge'),
+      watcherInfoBox: document.getElementById('watcherInfoBox'),
+      watchedFolderName: document.getElementById('watchedFolderName'),
+      ramOnlyToggle: document.getElementById('ramOnlyToggle'),
+      dropZone: document.getElementById('dropZone'),
+      manualFileInput: document.getElementById('manualFileInput'),
+      simulateShutterBtn: document.getElementById('simulateShutterBtn'),
+
+      // Watermark
+      watermarkToggle: document.getElementById('watermarkToggle'),
+      watermarkControls: document.getElementById('watermarkControls'),
+      wmModeTextBtn: document.getElementById('wmModeTextBtn'),
+      wmModePngBtn: document.getElementById('wmModePngBtn'),
+      wmTextInputGroup: document.getElementById('wmTextInputGroup'),
+      wmPngInputGroup: document.getElementById('wmPngInputGroup'),
+      watermarkText: document.getElementById('watermarkText'),
+      wmPngFileInput: document.getElementById('wmPngFileInput'),
+      uploadWmPngBtn: document.getElementById('uploadWmPngBtn'),
+      removeWmPngBtn: document.getElementById('removeWmPngBtn'),
+      wmPngPreviewBox: document.getElementById('wmPngPreviewBox'),
+      wmPngPreviewImg: document.getElementById('wmPngPreviewImg'),
+      wmPngFileName: document.getElementById('wmPngFileName'),
+      wmPosBtns: document.querySelectorAll('.wm-pos-btn'),
+      wmOpacity: document.getElementById('wmOpacity'),
+      wmOpacityVal: document.getElementById('wmOpacityVal'),
+      wmScale: document.getElementById('wmScale'),
+      wmScaleVal: document.getElementById('wmScaleVal'),
+      wmLivePreviewCanvas: document.getElementById('wmLivePreviewCanvas'),
+
+      // Gallery
+      galleryGrid: document.getElementById('galleryGrid'),
+      emptyGalleryState: document.getElementById('emptyGalleryState'),
+      selectAllBtn: document.getElementById('selectAllBtn'),
+      selectAllLabel: document.getElementById('selectAllLabel'),
+      selectedCountText: document.getElementById('selectedCountText'),
+      downloadSelectedBtn: document.getElementById('downloadSelectedBtn'),
+      deleteSelectedBtn: document.getElementById('deleteSelectedBtn'),
+
+      // Lightbox
+      lightboxModal: document.getElementById('lightboxModal'),
+      closeLightboxBtn: document.getElementById('closeLightboxBtn'),
+      lightboxPrevBtn: document.getElementById('lightboxPrevBtn'),
+      lightboxNextBtn: document.getElementById('lightboxNextBtn'),
+      lightboxImg: document.getElementById('lightboxImg'),
+      lightboxTitle: document.getElementById('lightboxTitle'),
+      lightboxMeta: document.getElementById('lightboxMeta'),
+      lightboxDownloadBtn: document.getElementById('lightboxDownloadBtn'),
+      lightboxDeleteBtn: document.getElementById('lightboxDeleteBtn'),
+
+      // Share Modal
+      openShareModalBtn: document.getElementById('openShareModalBtn'),
+      shareModal: document.getElementById('shareModal'),
+      closeShareModalBtn: document.getElementById('closeShareModalBtn'),
+      shareAlbumTitle: document.getElementById('shareAlbumTitle'),
+      qrcodeContainer: document.getElementById('qrcodeContainer'),
+      shareLinkInput: document.getElementById('shareLinkInput'),
+      copyLinkBtn: document.getElementById('copyLinkBtn'),
+      downloadQrBtn: document.getElementById('downloadQrBtn'),
+
+      // Guide & Cloud Modal
+      openGuideModalBtn: document.getElementById('openGuideModalBtn'),
+      guideModal: document.getElementById('guideModal'),
+      closeGuideModalBtn: document.getElementById('closeGuideModalBtn'),
+      tabConfigBtn: document.getElementById('tabConfigBtn'),
+      tabStepsBtn: document.getElementById('tabStepsBtn'),
+      tabConfigContent: document.getElementById('tabConfigContent'),
+      tabStepsContent: document.getElementById('tabStepsContent'),
+      gasUrlInput: document.getElementById('gasUrlInput'),
+      driveFolderIdInput: document.getElementById('driveFolderIdInput'),
+      saveCloudConfigBtn: document.getElementById('saveCloudConfigBtn'),
+      copyGasCodeBtn: document.getElementById('copyGasCodeBtn'),
+      gasCodeSnippet: document.getElementById('gasCodeSnippet'),
+
+      // Confirm Modal
+      confirmModal: document.getElementById('confirmModal'),
+      confirmMessage: document.getElementById('confirmMessage'),
+      cancelConfirmBtn: document.getElementById('cancelConfirmBtn'),
+      proceedConfirmBtn: document.getElementById('proceedConfirmBtn'),
+
+      toastContainer: document.getElementById('toastContainer')
+    };
+
+    // ---------- HELPERS ----------
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      const iconName = type === 'success' ? 'check-circle-2' : (type === 'error' ? 'alert-circle' : 'info');
+      const color = type === 'success' ? 'text-emerald-400' : (type === 'error' ? 'text-red-400' : 'text-amber-400');
+      toast.className = 'toast-enter pointer-events-auto bg-studio-900 border border-studio-700 text-zinc-100 text-xs font-medium px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5';
+      toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 ${color} shrink-0"></i><span>${message}</span>`;
+      el.toastContainer.appendChild(toast);
+      refreshIcons();
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(20px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3000);
+    }
+
+    function openConfirm(message, onConfirm) {
+      el.confirmMessage.textContent = message;
+      state.pendingConfirmAction = onConfirm;
+      el.confirmModal.classList.remove('hidden');
+    }
+
+    function slugify(str) {
+      return str.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'album-event';
+    }
+
+    function updateCloudStatusUI() {
+      const isConnected = state.gasUrl.trim().length > 10;
+      const text = isConnected ? 'Cloud Connected (GDrive)' : 'Mode Demo Lokal';
+      const dotClass = isConnected ? 'bg-emerald-400' : 'bg-amber-400';
+      el.cloudStatusText.textContent = text;
+      el.cloudStatusTextMobile.textContent = text;
+      el.cloudStatusDot.className = `w-2 h-2 rounded-full ${dotClass} live-dot`;
+      el.cloudStatusDotMobile.className = `w-2 h-2 rounded-full ${dotClass} live-dot shrink-0`;
+    }
+
+    // ---------- WATERMARK ENGINE (CANVAS API - PNG & TEKS) ----------
+    function drawWatermarkOnContext(ctx, width, height) {
+      return new Promise((resolve) => {
+        if (!state.watermark.enabled) {
+          resolve();
+          return;
+        }
+        const pad = Math.round(width * 0.03);
+        const pos = state.watermark.position;
+        ctx.save();
+        ctx.globalAlpha = state.watermark.opacity;
+
+        if (state.watermark.mode === 'png' && state.watermark.pngDataUrl) {
+          const logo = new Image();
+          logo.onload = () => {
+            const targetW = width * (state.watermark.scale / 100);
+            const targetH = targetW * (logo.height / logo.width);
+            let x = width - targetW - pad;
+            let y = height - targetH - pad;
+
+            if (pos === 'top-left') { x = pad; y = pad; }
+            else if (pos === 'top-right') { x = width - targetW - pad; y = pad; }
+            else if (pos === 'center') { x = (width - targetW) / 2; y = (height - targetH) / 2; }
+            else if (pos === 'bottom-left') { x = pad; y = height - targetH - pad; }
+
+            ctx.drawImage(logo, x, y, targetW, targetH);
+            ctx.restore();
+            resolve();
+          };
+          logo.onerror = () => { ctx.restore(); resolve(); };
+          logo.src = state.watermark.pngDataUrl;
+        } else {
+          // Mode Teks
+          const fontSize = Math.max(12, Math.round(width * (state.watermark.scale / 100) * 0.22));
+          ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = 'rgba(0,0,0,0.85)';
+          ctx.shadowBlur = Math.max(4, fontSize * 0.25);
+          ctx.shadowOffsetX = 1.5;
+          ctx.shadowOffsetY = 1.5;
+
+          let x = width - pad;
+          let y = height - pad;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'bottom';
+
+          if (pos === 'top-left') { x = pad; y = pad; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; }
+          else if (pos === 'top-right') { x = width - pad; y = pad; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; }
+          else if (pos === 'center') { x = width / 2; y = height / 2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+          else if (pos === 'bottom-left') { x = pad; y = height - pad; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; }
+
+          ctx.fillText(state.watermark.text || '© Studio Foto', x, y);
+          ctx.restore();
+          resolve();
+        }
+      });
+    }
+
+    function applyWatermarkToDataUrl(rawDataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          await drawWatermarkOnContext(ctx, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.9));
+        };
+        img.src = rawDataUrl;
+      });
+    }
+
+    async function renderLivePreviewCanvas() {
+      const canvas = el.wmLivePreviewCanvas;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+
+      // Background sample photo gradient
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#27272a');
+      grad.addColorStop(0.5, '#3f3f46');
+      grad.addColorStop(1, '#18181b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Center guide text
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.font = '600 13px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CONTOH FOTO (16:9)', w / 2, h / 2);
+
+      el.watermarkControls.style.opacity = state.watermark.enabled ? '1' : '0.45';
+      await drawWatermarkOnContext(ctx, w, h);
+    }
+
+    async function refreshAllWatermarks() {
+      for (const photo of state.photos) {
+        photo.watermarkedDataUrl = await applyWatermarkToDataUrl(photo.rawDataUrl);
+      }
+      renderGallery();
+      if (state.activeLightboxId) {
+        const current = state.photos.find(p => p.id === state.activeLightboxId);
+        if (current) el.lightboxImg.src = current.watermarkedDataUrl;
+      }
+    }
+
+    // ---------- UPLOAD HANDLER ----------
+    async function processAndAddPhoto(fileOrDataUrl, fileName) {
+      try {
+        const rawDataUrl = typeof fileOrDataUrl === 'string'
+          ? fileOrDataUrl
+          : await new Promise((res, rej) => {
+              const r = new FileReader();
+              r.onload = e => res(e.target.result);
+              r.onerror = rej;
+              r.readAsDataURL(fileOrDataUrl);
+            });
+
+        const watermarkedDataUrl = await applyWatermarkToDataUrl(rawDataUrl);
+        const newPhoto = {
+          id: 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          name: fileName || `DSC_${Math.floor(1000 + Math.random() * 9000)}.JPG`,
+          rawDataUrl,
+          watermarkedDataUrl,
+          timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          selected: false
+        };
+
+        state.photos.unshift(newPhoto);
+
+        // Background upload to Google Drive via Apps Script Web App
+        if (state.gasUrl.trim().length > 10) {
+          fetch(state.gasUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              folderId: state.driveFolderId.trim(),
+              filename: newPhoto.name,
+              mimeType: 'image/jpeg',
+              image: watermarkedDataUrl.split(',')[1]
+            })
+          }).catch(() => {});
+        }
+
+        renderGallery();
+        showToast(`"${newPhoto.name}" terunggah${state.ramOnly ? ' (via RAM)' : ''}`, 'success');
+      } catch (err) {
+        showToast('Gagal memproses foto.', 'error');
+      }
+    }
+
+    function generateSimulatedPhoto() {
+      const theme = sampleThemes[Math.floor(Math.random() * sampleThemes.length)];
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 854;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      grad.addColorStop(0, theme.bg1);
+      grad.addColorStop(1, theme.bg2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 16; i++) {
+        ctx.beginPath();
+        ctx.arc(Math.random() * canvas.width, Math.random() * canvas.height, 25 + Math.random() * 90, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,255,255,${0.03 + Math.random() * 0.06})`;
+        ctx.fill();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = '800 46px Inter, sans-serif';
+      ctx.fillText(state.albumName, canvas.width / 2, canvas.height / 2 - 18);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      ctx.font = '500 24px Inter, sans-serif';
+      ctx.fillText(`${theme.label} • ${new Date().toLocaleTimeString('id-ID')}`, canvas.width / 2, canvas.height / 2 + 30);
+
+      processAndAddPhoto(canvas.toDataURL('image/jpeg', 0.92), `IMG_${theme.title}_${Math.floor(100 + Math.random() * 900)}.JPG`);
+    }
+
+    // ---------- RENDER GALLERY ----------
+    function renderGallery() {
+      const count = state.photos.length;
+      el.photoCountBadge.textContent = `${count} Foto`;
+      el.photoCountBadgeMobile.textContent = `${count} Foto`;
+
+      const selectedCount = state.photos.filter(p => p.selected).length;
+      el.selectedCountText.textContent = `${selectedCount} terpilih`;
+      el.downloadSelectedBtn.disabled = selectedCount === 0;
+      el.deleteSelectedBtn.disabled = selectedCount === 0;
+      el.selectAllLabel.textContent = (count > 0 && selectedCount === count) ? 'Batal Pilih' : 'Pilih Semua';
+
+      if (count === 0) {
+        el.galleryGrid.innerHTML = '';
+        el.emptyGalleryState.classList.remove('hidden');
+        return;
+      }
+
+      el.emptyGalleryState.classList.add('hidden');
+      el.galleryGrid.innerHTML = state.photos.map(photo => `
+        <div class="photo-card group relative rounded-2xl overflow-hidden bg-studio-900 border ${photo.selected ? 'border-amber-500 ring-2 ring-amber-500/30' : 'border-studio-700/80'} aspect-[4/3] shadow-md transition">
+          <img
+            src="${photo.watermarkedDataUrl}"
+            alt="${photo.name}"
+            loading="lazy"
+            onclick="openLightbox('${photo.id}')"
+            class="w-full h-full object-cover cursor-pointer transition duration-300 group-hover:scale-105"
+          />
+
+          <!-- Checkbox Pilih Foto -->
+          <label class="absolute top-2.5 left-2.5 z-10 cursor-pointer flex items-center justify-center w-6 h-6 rounded-lg ${photo.selected ? 'bg-amber-500 text-studio-950' : 'bg-black/60 text-white hover:bg-black/80'} backdrop-blur-sm transition">
+            <input type="checkbox" ${photo.selected ? 'checked' : ''} onchange="toggleSelectPhoto('${photo.id}')" class="sr-only" />
+            <i data-lucide="${photo.selected ? 'check' : 'plus'}" class="w-3.5 h-3.5"></i>
+          </label>
+
+          <!-- Tombol Hapus Individu -->
+          <button
+            type="button"
+            onclick="event.stopPropagation(); deleteSinglePhoto('${photo.id}')"
+            class="absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-lg bg-black/60 hover:bg-red-600 text-white backdrop-blur-sm opacity-0 group-hover:opacity-100 flex items-center justify-center transition"
+            title="Hapus Foto"
+          >
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <!-- Hover Bar Bawah -->
+          <div class="photo-overlay absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent opacity-0 transition-opacity flex items-end justify-between pointer-events-none">
+            <div class="min-w-0 pr-2">
+              <p class="text-[11px] font-semibold text-white truncate">${photo.name}</p>
+              <p class="text-[9px] text-zinc-300">${photo.timestamp}</p>
+            </div>
+            <button
+              type="button"
+              onclick="event.stopPropagation(); downloadPhoto('${photo.id}')"
+              class="pointer-events-auto w-7 h-7 rounded-lg bg-amber-500 hover:bg-amber-400 text-studio-950 flex items-center justify-center transition shrink-0"
+              title="Download Foto"
+            >
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+      refreshIcons();
+    }
+
+    // ---------- GLOBAL PHOTO ACTIONS ----------
+    window.toggleSelectPhoto = function(id) {
+      const p = state.photos.find(x => x.id === id);
+      if (p) p.selected = !p.selected;
+      renderGallery();
+    };
+
+    window.deleteSinglePhoto = function(id) {
+      openConfirm('Hapus foto ini dari album?', () => {
+        state.photos = state.photos.filter(p => p.id !== id);
+        if (state.activeLightboxId === id) el.lightboxModal.classList.add('hidden');
+        renderGallery();
+        showToast('Foto dihapus.', 'info');
+      });
+    };
+
+    window.openLightbox = function(id) {
+      const p = state.photos.find(x => x.id === id);
+      if (!p) return;
+      state.activeLightboxId = id;
+      el.lightboxImg.src = p.watermarkedDataUrl;
+      el.lightboxTitle.textContent = p.name;
+      el.lightboxMeta.textContent = `Diunggah pukul ${p.timestamp} • ${state.watermark.enabled ? 'Watermark Aktif' : 'Tanpa Watermark'}`;
+      el.lightboxModal.classList.remove('hidden');
+    };
+
+    window.downloadPhoto = function(id) {
+      const p = state.photos.find(x => x.id === id);
+      if (!p) return;
+      const a = document.createElement('a');
+      a.href = p.watermarkedDataUrl;
+      a.download = p.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+
+    function navigateLightbox(step) {
+      if (!state.activeLightboxId || state.photos.length === 0) return;
+      const idx = state.photos.findIndex(p => p.id === state.activeLightboxId);
+      if (idx === -1) return;
+      const nextIdx = (idx + step + state.photos.length) % state.photos.length;
+      openLightbox(state.photos[nextIdx].id);
+    }
+
+    // ---------- USB OTG / DIRECTORY WATCHER ----------
+    el.startWatcherBtn.addEventListener('click', async () => {
+      if (!('showDirectoryPicker' in window)) {
+        showToast('Browser tidak mendukung Directory Watcher. Gunakan pilih file manual / Chrome Desktop & Android terbaru.', 'error');
+        el.manualFileInput.click();
+        return;
+      }
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+        state.directoryHandle = dirHandle;
+        state.watcherActive = true;
+        el.watchedFolderName.textContent = dirHandle.name;
+        el.watcherInfoBox.classList.remove('hidden');
+        el.watcherBadge.textContent = 'LIVE SYNC';
+        el.watcherBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        el.usbStatusBadge.classList.remove('hidden');
+        el.usbStatusBadge.classList.add('flex');
+        el.usbStatusMobile.classList.remove('hidden');
+        showToast(`Memantau folder "${dirHandle.name}" tiap 2 detik...`, 'success');
+
+        state.watcherTimer = setInterval(async () => {
+          if (!state.watcherActive || !state.directoryHandle) return;
+          for await (const entry of state.directoryHandle.values()) {
+            if (entry.kind === 'file' && /\.(jpe?g|png|webp)$/i.test(entry.name) && !state.seenFiles.has(entry.name)) {
+              state.seenFiles.add(entry.name);
+              const file = await entry.getFile();
+              await processAndAddPhoto(file, entry.name);
+            }
+          }
+        }, 2000);
+      } catch (err) {
+        if (err.name !== 'AbortError') showToast('Gagal mengakses folder kamera.', 'error');
+      }
+    });
+
+    el.stopWatcherBtn.addEventListener('click', () => {
+      state.watcherActive = false;
+      clearInterval(state.watcherTimer);
+      el.watcherInfoBox.classList.add('hidden');
+      el.watcherBadge.textContent = 'STANDBY';
+      el.watcherBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-studio-800 text-zinc-400 border border-studio-700';
+      el.usbStatusBadge.classList.add('hidden');
+      el.usbStatusBadge.classList.remove('flex');
+      el.usbStatusMobile.classList.add('hidden');
+      showToast('Auto-Sync USB dihentikan.', 'info');
+    });
+
+    // ---------- EVENT LISTENERS ----------
+    el.albumNameInput.value = state.albumName;
+    el.albumNameInput.addEventListener('input', (e) => {
+      state.albumName = e.target.value || 'Album Event';
+      localStorage.setItem('ps_albumName', state.albumName);
+    });
+
+    el.ramOnlyToggle.addEventListener('change', (e) => {
+      state.ramOnly = e.target.checked;
+      showToast(state.ramOnly ? 'Mode RAM Saja aktif (Zero Internal Storage).' : 'Mode RAM nonaktif.', 'info');
+    });
+
+    // Drag & drop + manual picker
+    el.dropZone.addEventListener('click', () => el.manualFileInput.click());
+    el.manualFileInput.addEventListener('change', (e) => {
+      Array.from(e.target.files).forEach(f => processAndAddPhoto(f, f.name));
+      e.target.value = '';
+    });
+    ['dragover', 'dragenter'].forEach(evt => {
+      el.dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        el.dropZone.classList.add('border-amber-500', 'bg-amber-500/5');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      el.dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        el.dropZone.classList.remove('border-amber-500', 'bg-amber-500/5');
+      });
+    });
+    el.dropZone.addEventListener('drop', (e) => {
+      Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')).forEach(f => processAndAddPhoto(f, f.name));
+    });
+
+    el.simulateShutterBtn.addEventListener('click', generateSimulatedPhoto);
+
+    // Watermark Events
+    el.watermarkToggle.addEventListener('change', (e) => {
+      state.watermark.enabled = e.target.checked;
+      renderLivePreviewCanvas();
+      refreshAllWatermarks();
+    });
+
+    function setWatermarkMode(mode) {
+      state.watermark.mode = mode;
+      if (mode === 'text') {
+        el.wmModeTextBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-amber-500 text-studio-950';
+        el.wmModePngBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-semibold transition text-zinc-400 hover:text-white';
+        el.wmTextInputGroup.classList.remove('hidden');
+        el.wmPngInputGroup.classList.add('hidden');
+      } else {
+        el.wmModePngBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-amber-500 text-studio-950';
+        el.wmModeTextBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-semibold transition text-zinc-400 hover:text-white';
+        el.wmPngInputGroup.classList.remove('hidden');
+        el.wmTextInputGroup.classList.add('hidden');
+      }
+      renderLivePreviewCanvas();
+      refreshAllWatermarks();
+    }
+    el.wmModeTextBtn.addEventListener('click', () => setWatermarkMode('text'));
+    el.wmModePngBtn.addEventListener('click', () => setWatermarkMode('png'));
+
+    el.watermarkText.addEventListener('input', (e) => {
+      state.watermark.text = e.target.value;
+      renderLivePreviewCanvas();
+    });
+    el.watermarkText.addEventListener('change', refreshAllWatermarks);
+
+    // Upload Logo PNG
+    el.uploadWmPngBtn.addEventListener('click', () => el.wmPngFileInput.click());
+    el.wmPngFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        state.watermark.pngDataUrl = ev.target.result;
+        state.watermark.pngFileName = file.name;
+        el.wmPngPreviewImg.src = ev.target.result;
+        el.wmPngFileName.textContent = file.name;
+        el.wmPngPreviewBox.classList.remove('hidden');
+        el.removeWmPngBtn.classList.remove('hidden');
+        renderLivePreviewCanvas();
+        refreshAllWatermarks();
+        showToast(`Logo PNG "${file.name}" berhasil dimuat!`, 'success');
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    el.removeWmPngBtn.addEventListener('click', () => {
+      state.watermark.pngDataUrl = null;
+      state.watermark.pngFileName = '';
+      el.wmPngPreviewBox.classList.add('hidden');
+      el.removeWmPngBtn.classList.add('hidden');
+      renderLivePreviewCanvas();
+      refreshAllWatermarks();
+      showToast('Logo PNG dihapus.', 'info');
+    });
+
+    el.wmPosBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        el.wmPosBtns.forEach(b => {
+          b.className = 'wm-pos-btn py-1.5 px-2 rounded-lg text-[10px] font-medium border border-studio-700 bg-studio-800 text-zinc-300 hover:border-amber-500 transition';
+        });
+        btn.className = 'wm-pos-btn active py-1.5 px-2 rounded-lg text-[10px] font-semibold border border-amber-500 bg-amber-500/20 text-amber-300 transition';
+        state.watermark.position = btn.dataset.pos;
+        renderLivePreviewCanvas();
+        refreshAllWatermarks();
+      });
+    });
+
+    el.wmOpacity.addEventListener('input', (e) => {
+      el.wmOpacityVal.textContent = `${e.target.value}%`;
+      state.watermark.opacity = e.target.value / 100;
+      renderLivePreviewCanvas();
+    });
+    el.wmOpacity.addEventListener('change', refreshAllWatermarks);
+
+    el.wmScale.addEventListener('input', (e) => {
+      el.wmScaleVal.textContent = `${e.target.value}%`;
+      state.watermark.scale = parseInt(e.target.value, 10);
+      renderLivePreviewCanvas();
+    });
+    el.wmScale.addEventListener('change', refreshAllWatermarks);
+
+    // Bulk Gallery Actions
+    el.selectAllBtn.addEventListener('click', () => {
+      const allSelected = state.photos.length > 0 && state.photos.every(p => p.selected);
+      state.photos.forEach(p => p.selected = !allSelected);
+      renderGallery();
+    });
+
+    el.downloadSelectedBtn.addEventListener('click', () => {
+      const selected = state.photos.filter(p => p.selected);
+      selected.forEach((p, idx) => setTimeout(() => downloadPhoto(p.id), idx * 300));
+      showToast(`Mengunduh ${selected.length} foto terpilih...`, 'info');
+    });
+
+    el.deleteSelectedBtn.addEventListener('click', () => {
+      const count = state.photos.filter(p => p.selected).length;
+      if (!count) return;
+      openConfirm(`Hapus ${count} foto terpilih dari album ini?`, () => {
+        state.photos = state.photos.filter(p => !p.selected);
+        renderGallery();
+        showToast(`${count} foto dihapus.`, 'info');
+      });
+    });
+
+    // Lightbox Events
+    el.closeLightboxBtn.addEventListener('click', () => el.lightboxModal.classList.add('hidden'));
+    el.lightboxPrevBtn.addEventListener('click', () => navigateLightbox(-1));
+    el.lightboxNextBtn.addEventListener('click', () => navigateLightbox(1));
+    el.lightboxDownloadBtn.addEventListener('click', () => {
+      if (state.activeLightboxId) downloadPhoto(state.activeLightboxId);
+    });
+    el.lightboxDeleteBtn.addEventListener('click', () => {
+      if (state.activeLightboxId) deleteSinglePhoto(state.activeLightboxId);
+    });
+    el.lightboxModal.addEventListener('click', (e) => {
+      if (e.target === el.lightboxModal) el.lightboxModal.classList.add('hidden');
+    });
+
+    // Share & QR Modal
+    el.openShareModalBtn.addEventListener('click', () => {
+      const driveLink = state.driveFolderId.trim()
+        ? `https://drive.google.com/drive/folders/${state.driveFolderId.trim()}?usp=sharing`
+        : `${window.location.origin}${window.location.pathname}?album=${encodeURIComponent(slugify(state.albumName))}`;
+
+      el.shareAlbumTitle.textContent = state.albumName;
+      el.shareLinkInput.value = driveLink;
+      el.qrcodeContainer.innerHTML = '';
+
+      new QRCode(el.qrcodeContainer, {
+        text: driveLink,
+        width: 180,
+        height: 180,
+        colorDark: '#09090b',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      el.shareModal.classList.remove('hidden');
+    });
+    el.closeShareModalBtn.addEventListener('click', () => el.shareModal.classList.add('hidden'));
+    el.copyLinkBtn.addEventListener('click', () => {
+      el.shareLinkInput.select();
+      document.execCommand('copy');
+      showToast('Link berbagi berhasil disalin!', 'success');
+    });
+    el.downloadQrBtn.addEventListener('click', () => {
+      const qrCanvas = el.qrcodeContainer.querySelector('canvas');
+      if (!qrCanvas) return showToast('QR Code belum siap.', 'error');
+      const card = document.createElement('canvas');
+      card.width = 420;
+      card.height = 500;
+      const ctx = card.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, card.width, card.height);
+      ctx.fillStyle = '#09090b';
+      ctx.textAlign = 'center';
+      ctx.font = '800 22px Inter, sans-serif';
+      ctx.fillText(state.albumName, 210, 50);
+      ctx.fillStyle = '#52525b';
+      ctx.font = '500 13px Inter, sans-serif';
+      ctx.fillText('Scan QR untuk melihat & unduh foto live', 210, 76);
+      ctx.drawImage(qrCanvas, 70, 105, 280, 280);
+      ctx.fillStyle = '#71717a';
+      ctx.font = '600 12px Inter, sans-serif';
+      ctx.fillText('PhotoShare Studio Pro', 210, 440);
+
+      const a = document.createElement('a');
+      a.href = card.toDataURL('image/png');
+      a.download = `QR_${slugify(state.albumName)}.png`;
+      a.click();
+      showToast('QR Code (PNG) siap cetak berhasil diunduh!', 'success');
+    });
+
+    // Guide & Cloud Modal
+    el.openGuideModalBtn.addEventListener('click', () => {
+      el.gasUrlInput.value = state.gasUrl;
+      el.driveFolderIdInput.value = state.driveFolderId;
+      el.guideModal.classList.remove('hidden');
+    });
+    el.closeGuideModalBtn.addEventListener('click', () => el.guideModal.classList.add('hidden'));
+    el.tabConfigBtn.addEventListener('click', () => {
+      el.tabConfigBtn.className = 'py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition';
+      el.tabStepsBtn.className = 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
+      el.tabConfigContent.classList.remove('hidden');
+      el.tabStepsContent.classList.add('hidden');
+    });
+    el.tabStepsBtn.addEventListener('click', () => {
+      el.tabStepsBtn.className = 'py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition';
+      el.tabConfigBtn.className = 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
+      el.tabStepsContent.classList.remove('hidden');
+      el.tabConfigContent.classList.add('hidden');
+    });
+    el.saveCloudConfigBtn.addEventListener('click', () => {
+      state.gasUrl = el.gasUrlInput.value.trim();
+      state.driveFolderId = el.driveFolderIdInput.value.trim();
+      localStorage.setItem('ps_gasUrl', state.gasUrl);
+      localStorage.setItem('ps_driveFolderId', state.driveFolderId);
+      updateCloudStatusUI();
+      el.guideModal.classList.add('hidden');
+      showToast(state.gasUrl ? 'Cloud Connected (Google Drive) tersimpan!' : 'Beralih ke Mode Demo Lokal.', 'success');
+    });
+    el.copyGasCodeBtn.addEventListener('click', () => {
+      const range = document.createRange();
+      range.selectNode(el.gasCodeSnippet);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      document.execCommand('copy');
+      window.getSelection().removeAllRanges();
+      showToast('Kode Google Apps Script disalin!', 'success');
+    });
+
+    // Confirm Modal
+    el.cancelConfirmBtn.addEventListener('click', () => el.confirmModal.classList.add('hidden'));
+    el.proceedConfirmBtn.addEventListener('click', () => {
+      el.confirmModal.classList.add('hidden');
+      if (state.pendingConfirmAction) state.pendingConfirmAction();
+      state.pendingConfirmAction = null;
+    });
+
+    // ---------- INIT ----------
+    refreshIcons();
+    updateCloudStatusUI();
+    renderLivePreviewCanvas();
+    renderGallery();
+  </script>
+</body>
+</html>
